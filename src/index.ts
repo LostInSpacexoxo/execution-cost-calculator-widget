@@ -26,6 +26,10 @@ const transport = {
 	customFetchFn: (url: string, init: RequestInit) =>
 		fetch(url, { ...init, signal: AbortSignal.timeout(10000) }),
 };
+function first<T>(books: T[]) {
+	if (!books[0]) throw Error("Empty book response");
+	return books[0];
+}
 async function depth(
 	id: Exchange,
 	pair: string,
@@ -50,7 +54,7 @@ async function depth(
 				level: 2,
 			});
 		case "hyperliquid": {
-			const coin = pair.split("/")[0]!;
+			const coin = pair.slice(0, pair.indexOf("/"));
 			const { levels } = await new Hyperliquid(transport).getOrderBook({
 				coin,
 			});
@@ -64,7 +68,7 @@ async function depth(
 				pair: symbol.replace(/^BTC/, "XBT"),
 				count: limit,
 			});
-			return Object.values(data.result)[0]!;
+			return first(Object.values(data.result));
 		}
 		case "htx":
 			return (
@@ -86,9 +90,9 @@ async function depth(
 			return { bids: result.b, asks: result.a };
 		}
 		case "okx":
-			return (
-				await new OKX(transport).getOrderBook({ instId: dashed, sz: "100" })
-			)[0]!;
+			return first(
+				await new OKX(transport).getOrderBook({ instId: dashed, sz: "100" }),
+			);
 		case "bitget": {
 			const client = new Bitget(transport);
 			return market === "spot"

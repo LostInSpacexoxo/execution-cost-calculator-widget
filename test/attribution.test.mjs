@@ -165,7 +165,7 @@ for (const [
 	attributed,
 	config = signed,
 ] of cases) {
-	test(name + " preserves SDK attribution on signed orders", async () => {
+	test(`${name} preserves SDK attribution on signed orders`, async () => {
 		const client = new Client({ ...config, customFetchFn });
 		try {
 			await client[method](params);
@@ -183,7 +183,7 @@ for (const [
 }
 test("Hyperliquid signs referral and applies approved builder", async () => {
 	const client = new Hyperliquid({
-		privateKey: "0x" + randomBytes(32).toString("hex"),
+		privateKey: `0x${randomBytes(32).toString("hex")}`,
 		customFetchFn,
 	});
 	await client.submitOrder({

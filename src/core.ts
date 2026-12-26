@@ -35,9 +35,9 @@ export function marketFor(id: Exchange, market: Query["market"]): Market {
 }
 export function symbolFor(id: Exchange, symbol: string) {
 	const [base, quote] = symbol.split("/");
-	if (["USD", "USDT", "USDC"].includes(quote!)) {
-		if (id === "hyperliquid") return base + "/USDC";
-		if (id === "coinbase") return base + "/USD";
+	if (["USD", "USDT", "USDC"].includes(quote ?? "")) {
+		if (id === "hyperliquid") return `${base}/USDC`;
+		if (id === "coinbase") return `${base}/USD`;
 	}
 	return symbol;
 }
@@ -55,7 +55,7 @@ export interface Order {
 	dailyBps: number;
 }
 function bounded(x: number, min: number, max: number, name: string) {
-	if (!Number.isFinite(x) || x < min || x > max) throw Error("Invalid " + name);
+	if (!Number.isFinite(x) || x < min || x > max) throw Error(`Invalid ${name}`);
 	return x;
 }
 export function order(input: Partial<Order>): Order {
@@ -129,6 +129,11 @@ function positive(value: unknown) {
 		throw Error("Invalid price or size");
 	return n;
 }
+function touchPrice(depth: Level[]) {
+	const first = depth[0];
+	if (!first) throw Error("Missing depth");
+	return first[0];
+}
 function levels(raw: unknown, sign: number): Level[] {
 	if (!Array.isArray(raw) || !raw.length) throw Error("Missing depth");
 	return raw
@@ -147,11 +152,12 @@ export function normalize(
 	query({ symbol });
 	const bids = levels(raw.bids, -1),
 		asks = levels(raw.asks, 1);
-	if (bids[0]![0] >= asks[0]![0]) throw Error("Locked or crossed book");
+	if (touchPrice(bids) >= touchPrice(asks))
+		throw Error("Locked or crossed book");
 	return { exchange, symbol, market, bids, asks };
 }
 function walk(depth: Level[], size: number, unit: Order["unit"]) {
-	const touch = depth[0]![0];
+	const touch = touchPrice(depth);
 	let filled = 0,
 		quote = 0,
 		unfilled = size,
@@ -174,7 +180,7 @@ export function calculate(raw: Book, input: Partial<Order>) {
 	const o = order(input),
 		book = normalize(raw);
 	const { exchange, symbol, market, bids, asks } = book;
-	const mid = (asks[0]![0] + bids[0]![0]) / 2;
+	const mid = (touchPrice(asks) + touchPrice(bids)) / 2;
 	const entry = walk(o.side === "buy" ? asks : bids, o.size, o.unit);
 	const exit = o.roundTrip
 		? walk(o.side === "buy" ? bids : asks, entry.filled, "base")
@@ -182,11 +188,13 @@ export function calculate(raw: Book, input: Partial<Order>) {
 	const benchmark = entry.filled * mid;
 	const turnover = entry.quote + (exit?.quote ?? 0);
 	const spread =
-		((asks[0]![0] - bids[0]![0]) / 2) * (entry.filled + (exit?.filled ?? 0));
+		((touchPrice(asks) - touchPrice(bids)) / 2) *
+		(entry.filled + (exit?.filled ?? 0));
 	const slippage = entry.slippage + (exit?.slippage ?? 0);
 	const tier = o.tiers[exchange] ?? 0;
 	const schedule = fees(exchange, market);
-	const rate = o.rates[exchange] ?? schedule.tiers[tier]![o.mode];
+	const rate =
+		o.rates[exchange] ?? (schedule.tiers[tier] ?? schedule.tiers[0])[o.mode];
 	const trading = (turnover * rate) / 10000;
 	const builder =
 		exchange === "hyperliquid" && o.builder ? turnover * 0.001 : 0;

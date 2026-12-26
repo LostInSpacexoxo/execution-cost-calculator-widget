@@ -18,17 +18,16 @@ function schedule(
 	source: string,
 	base: [number, number],
 	next: [number, number],
-	labels = ["VIP 0", "VIP 1"],
+	labels: [string, string] = ["VIP 0", "VIP 1"],
 	example = false,
 ) {
 	return {
 		source,
 		example,
-		tiers: [base, next].map(([maker, taker], i) => ({
-			label: labels[i]!,
-			maker,
-			taker,
-		})),
+		tiers: [
+			{ label: labels[0], maker: base[0], taker: base[1] },
+			{ label: labels[1], maker: next[0], taker: next[1] },
+		] as const,
 	};
 }
 const bitget = "https://www.bitget.com/uk/support/articles/12560603901810";
