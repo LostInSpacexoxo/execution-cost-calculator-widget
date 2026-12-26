@@ -132,3 +132,68 @@ test("rates have sources and formatting handles tiny amounts", () => {
 	assert.equal(format(0.000001, 8), "0.000001");
 	assert.equal(format(NaN), "—");
 });
+test("fractional base consumes exact depth without phantom dust or mutation", () => {
+	const small = {
+		...book,
+		asks: [
+			[103, 0.2],
+			[101, 0.1],
+		],
+	};
+	const result = calculate(small, { ...buy, size: 0.3, rates: { bybit: 0 } });
+	assert.equal(result.complete, true);
+	assert.equal(result.fees, 0);
+	assert.equal(result.unfilled, 0);
+	assert.ok(
+		Math.abs(result.cost - (result.quote - result.mid * result.filled)) < 1e-12,
+	);
+	assert.equal(small.asks[0][0], 103);
+});
+test("sell round trip includes only available exit depth and signed carry", () => {
+	const result = calculate(
+		{ ...book, asks: [[101, 0.25]] },
+		{ ...buy, side: "sell", roundTrip: true, hours: 48, dailyBps: -5 },
+	);
+	assert.equal(result.exitAverage, 101);
+	assert.equal(result.exitUnfilled, 1.75);
+	assert.equal(result.spread, 2.25);
+	assert.equal(result.slippage, 2);
+	assert.ok(Math.abs(result.holding + 0.196) < 1e-12);
+	assert.equal(result.complete, false);
+});
+test("fee overrides can reverse ranking and preserve explicit zero", () => {
+	const venues = [book, { ...book, exchange: "bitget" }];
+	assert.equal(
+		compare(venues, { ...buy, tiers: { bitget: 1 } })[0].exchange,
+		"bitget",
+	);
+	const discounted = compare(venues, {
+		...buy,
+		tiers: { bitget: 1 },
+		rates: { bybit: 0 },
+	});
+	assert.equal(discounted[0].exchange, "bybit");
+	assert.equal(discounted[0].rate, 0);
+	assert.equal(calculate({ ...book, exchange: "htx" }, buy).example, true);
+	assert.equal(
+		calculate({ ...book, exchange: "htx" }, { ...buy, rates: { htx: 10 } })
+			.example,
+		false,
+	);
+});
+test("bad book shapes and oversized computations fail explicitly", () => {
+	for (const patch of [
+		{ symbol: undefined },
+		{ bids: null },
+		{ asks: [null] },
+		{ asks: [[98, 1]] },
+		{ market: "future" },
+		{ exchange: "unknown" },
+	])
+		assert.throws(() => calculate({ ...book, ...patch }, buy));
+	assert.throws(
+		() => calculate({ ...book, asks: [[1e308, 2]] }, buy),
+		/numeric range/,
+	);
+	assert.throws(() => compare([], { size: 0 }), /positive/);
+});

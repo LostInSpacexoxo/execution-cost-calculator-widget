@@ -146,10 +146,11 @@ function levels(raw: unknown, sign: number): Level[] {
 export function normalize(
 	raw: Omit<Book, "bids" | "asks"> & { bids: unknown; asks: unknown },
 ): Book {
-	const { exchange, symbol, market } = raw;
+	const { exchange, market } = raw;
+	if (typeof raw.symbol !== "string") throw Error("Missing symbol");
 	if (!exchanges.includes(exchange) || !["spot", "perp"].includes(market))
 		throw Error("Invalid book");
-	query({ symbol });
+	const { symbol } = query({ symbol: raw.symbol });
 	const bids = levels(raw.bids, -1),
 		asks = levels(raw.asks, 1);
 	if (touchPrice(bids) >= touchPrice(asks))
@@ -177,8 +178,9 @@ function walk(depth: Level[], size: number, unit: Order["unit"]) {
 	return { average: quote / filled, filled, quote, slippage, unfilled };
 }
 export function calculate(raw: Book, input: Partial<Order>) {
-	const o = order(input),
-		book = normalize(raw);
+	return estimate(normalize(raw), order(input));
+}
+function estimate(book: Book, o: Order) {
 	const { exchange, symbol, market, bids, asks } = book;
 	const mid = (touchPrice(asks) + touchPrice(bids)) / 2;
 	const entry = walk(o.side === "buy" ? asks : bids, o.size, o.unit);
@@ -232,8 +234,9 @@ export function calculate(raw: Book, input: Partial<Order>) {
 	};
 }
 export function compare(books: Book[], input: Partial<Order>) {
+	const options = order(input);
 	return books
-		.map((book) => calculate(book, input))
+		.map((book) => estimate(normalize(book), options))
 		.sort((a, b) => Number(b.complete) - Number(a.complete) || a.bps - b.bps);
 }
 export function format(value: number, digits = 2) {

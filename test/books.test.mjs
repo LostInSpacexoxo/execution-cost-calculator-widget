@@ -79,3 +79,18 @@ test("failures are isolated and errors sanitized", async (t) => {
 	assert.equal(data.books.length, 1);
 	assert.deepEqual(data.errors, { okx: "Public book unavailable" });
 });
+test("all ten venue results reach the served widget in one offline refresh", async (t) => {
+	const { loopback, checkPage } = await import("../scripts/page.mjs");
+	const { server, origin } = await loopback();
+	t.after(() => server.close());
+	const native = globalThis.fetch;
+	t.mock.method(globalThis, "fetch", async (url, init) => {
+		if (String(url).startsWith(origin)) return native(url, init);
+		const key = init.body ? JSON.parse(init.body).type : new URL(url).pathname;
+		return Response.json(fixtures[key]);
+	});
+	const page = await checkPage(origin);
+	assert.equal(page.rows, 10);
+	assert.deepEqual(page.snapshot.errors, {});
+	assert.match(page.status, /Book snapshot/);
+});
